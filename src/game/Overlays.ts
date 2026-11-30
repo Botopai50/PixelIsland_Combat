@@ -14,6 +14,7 @@ export const CONTROLS_DESKTOP: [string, string][] = [
   ['T', 'Trocar ombro da câmera'],
   ['1–6 / roda', 'Barra rápida (equipar)'],
   ['Tab / I', 'Inventário'],
+  ['E', 'Conversar com Bento quando estiver perto'],
   ['G', 'Gerar inimigo'],
   ['R', 'Restaurar arena'],
   ['P', 'Painel de ajustes'],
@@ -37,7 +38,7 @@ export const CONTROLS_TOUCH: [string, string][] = [
 const table = (rows: [string, string][]) =>
   `<table>${rows.map(([k, v]) => `<tr><td><kbd>${k}</kbd></td><td>${v}</td></tr>`).join('')}</table>`;
 
-export function createStartOverlay(isTouch: boolean, onStart: () => void): HTMLDivElement {
+export function createStartOverlay(isTouch: boolean, onStart: () => void) {
   const d = document.createElement('div');
   d.className = 'start';
   d.innerHTML = `
@@ -55,12 +56,19 @@ export function createStartOverlay(isTouch: boolean, onStart: () => void): HTMLD
         </ul></div>
       </div>
       <p class="compact">Analógico à esquerda · arraste à direita para olhar · botões de ação à direita · <b>?</b> mostra todos os controles</p>
-      <button class="go">${isTouch ? 'Tocar para jogar' : 'Clique para jogar'}</button>
+      <button class="go" disabled>Preparando gráficos…</button>
       ${isTouch ? '<p class="hint">Dica: gire o celular (paisagem) e use tela cheia.</p>' : ''}
     </div>`;
   document.body.appendChild(d);
-  d.querySelector('.go')!.addEventListener('click', () => onStart());
-  return d;
+  const button = d.querySelector<HTMLButtonElement>('.go')!;
+  button.addEventListener('click', onStart);
+  return {
+    ready() {
+      button.textContent = isTouch ? 'Tocar para jogar' : 'Clique para jogar';
+      button.disabled = false;
+    },
+    remove: () => d.remove(),
+  };
 }
 
 export function createHelpOverlay(): { el: HTMLDivElement; toggle: () => boolean; close: () => void; isOpen: () => boolean } {

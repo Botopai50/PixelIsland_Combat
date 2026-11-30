@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addToPixelActorLayer } from '../core/PixelActorLayer';
 import type { GameContext, Threat } from '../core/Context';
 import { CharacterMotor } from '../physics/CharacterMotor';
 import { HumanoidRig, GOBLIN_STYLE, ARM_UPPER, ARM_FORE } from '../character/HumanoidRig';
@@ -107,8 +108,10 @@ export class Enemy implements Damageable, Threat {
     this.motor = new CharacterMotor(ctx.physics);
     this.motor.radius = 0.4;
     this.motor.teleport(pos);
+    addToPixelActorLayer(this.rig.root);
     ctx.scene.add(this.rig.root);
     this.club = createWeaponModel('club');
+    addToPixelActorLayer(this.club.root);
     ctx.scene.add(this.club.root);
     ctx.scene.add(this.trail.mesh);
     this.hurtboxes = [
@@ -127,6 +130,7 @@ export class Enemy implements Damageable, Threat {
         }
       });
       this.shieldModel.root.scale.setScalar(1.15);
+      addToPixelActorLayer(this.shieldModel.root);
       ctx.scene.add(this.shieldModel.root);
       this.hurtboxes.push({ a: new THREE.Vector3(), b: new THREE.Vector3(), radius: 0.34, tag: 'shield', material: 'metal' });
     }
@@ -487,6 +491,7 @@ export class Enemy implements Damageable, Threat {
     a.strafing = this.state === 'strafe' || this.state === 'windup';
     a.grounded = m.grounded;
     a.vy = v.y;
+    a.pivotSteps = true;
     a.turnRate = dt > 0 ? angleDelta(this.lastFacing, this.facing) / dt : 0;
     this.lastFacing = this.facing;
     a.guard = this.state === 'guard' ? 1 : 0;
@@ -513,7 +518,7 @@ export class Enemy implements Damageable, Threat {
       a.hurtX = this.hurtDir.x * f.z - this.hurtDir.z * f.x;
     }
     this.animator.update(dt, a);
-    this.footIK.update(dt, rig, m.grounded && this.state !== 'dead' && this.state !== 'spawn' && this.state !== 'stagger' && Math.hypot(v.x, v.z) < 0.6, 1, !m.grounded);
+    this.footIK.update(dt, rig, m.grounded && this.state !== 'dead' && this.state !== 'spawn' && this.state !== 'stagger' && Math.hypot(v.x, v.z) < 0.6 && !(a.action === 'none' && Math.abs(a.turnRate) > 1.25), 1, !m.grounded);
     rig.updateFlash(dt);
     this.weaponSpring.update(dt);
     this.shieldSpring.update(dt);

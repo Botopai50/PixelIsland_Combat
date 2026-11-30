@@ -29,6 +29,7 @@ export interface AnimInput {
   grounded: boolean;
   vy: number;
   turnRate: number;
+  pivotSteps?: boolean;
   guard: number;
   action: AnimAction;
   actionT: number;
@@ -94,6 +95,7 @@ export class HumanoidAnimator {
   private landImpact = 0;
   private t = 0;
   private pose: Pose;
+  private readonly chestRestY: number;
   private targetQ = new THREE.Quaternion();
   private bodyRotX = 0;
   private bodyRotZ = 0;
@@ -109,6 +111,8 @@ export class HumanoidAnimator {
   private landHold = 0;
   private squash = 1;
   private readyW = 0;
+  private pivotWeight = 0;
+  private pivotPhase = 0;
   private runW = 0;
   private hipYawS = 0;
   /** Mola de recuo (usada ao bater/bloquear): empurra tronco e braços. */
@@ -117,6 +121,7 @@ export class HumanoidAnimator {
   onFootstep?: (foot: 'L' | 'R', intensity: number) => void;
 
   constructor(public rig: HumanoidRig) {
+    this.chestRestY = rig.joints.chest.position.y;
     this.pose = {} as Pose;
     this.fk = {} as Record<JointName, THREE.Quaternion>;
     for (const j of JOINTS) {
@@ -235,6 +240,10 @@ export class HumanoidAnimator {
     P.head.x = -P.spine.x * 0.78;
     // cabeça compensa o giro do tronco (olhar estável, apontando à frente)
     P.head.y = sn * 0.06 * W - P.chest.y * 0.8 * R;
+    if (this.rig.style.variant === 'hero') {
+      // The pelvis and spine also pass their yaw down to the head.
+      P.head.y = -(P.pelvis.y + P.spine.y + P.chest.y);
+    }
 
     // --- braços (andar: pendulares, cotovelo dobra mais quando o braço vai à frente)
     // correr: braços bombeando forte, cotovelos dobrados
@@ -256,7 +265,9 @@ export class HumanoidAnimator {
 
     // ---------------------------------------------------------------- parado (idle)
     const idle = 1 - moving;
-    this.readyW = damp(this.readyW, s.ready ?? 0, 6, dt);
+    const readyTarget = s.ready ?? 0;
+    this.readyW = damp(this.readyW, readyTarget, 6, dt);
+    if (Math.abs(this.readyW - readyTarget) < 0.0001) this.readyW = readyTarget;
     const rdy = this.readyW * idle * (1 - s.guard), rlx = (1 - this.readyW) * idle * (1 - s.guard);
     // em movimento com a arma na mão: o braço ARMADO quase não bombeia — fica
     // baixo, um pouco atrás e afastado do corpo (a arma não fica balançando);
@@ -268,9 +279,8 @@ export class HumanoidAnimator {
       P.forearmR.x = lerp(P.forearmR.x, -0.5 - 0.15 * run, armed);
     }
     const breathe = Math.sin(this.t * (s.exhausted ? 6 : 2.1));
-    P.chest.x += breathe * (s.exhausted ? 0.06 : 0.025) * idle;
-    P.upperArmR.z -= breathe * 0.02 * idle;
-    P.upperArmL.z += breathe * 0.02 * idle;
+    // Move the shoulders together so breathing does not stretch the arm sprites.
+    this.rig.joints.chest.position.y = this.chestRestY + breathe * (s.exhausted ? 0.021 : 0.012) * idle;
 
     // RELAXADO: pés afastados, peso num lado (o outro joelho solto), troca de lado devagar,
     // braços levemente dobrados e a cabeça olhando em volta de vez em quando
@@ -294,11 +304,10 @@ export class HumanoidAnimator {
       P.head.x += (Math.sin(this.t * 0.23) * 0.06 - 0.02) * rlx;
     }
     // PRONTO (arma em mãos): perna esquerda à frente, joelhos dobrados, ombro esquerdo adiantado,
-    // arma baixa apontada para frente e escudo junto ao corpo; leve "respiração" nos joelhos
+    // arma baixa apontada para frente e escudo junto ao corpo
     if (rdy > 0.001) {
-      const kb = Math.sin(this.t * 2.6) * 0.03;
-      P.thighL.x += -0.35 * rdy; P.shinL.x += (0.4 + kb) * rdy;
-      P.thighR.x += 0.28 * rdy; P.shinR.x += (0.42 + kb) * rdy;
+      P.thighL.x += -0.35 * rdy; P.shinL.x += 0.4 * rdy;
+      P.thighR.x += 0.28 * rdy; P.shinR.x += 0.42 * rdy;
       P.thighL.z += 0.12 * rdy; P.thighR.z += -0.14 * rdy;
       P.footR.x += -0.25 * rdy; P.footL.x += -0.1 * rdy;
       P.pelvis.y += -0.35 * rdy;
@@ -315,7 +324,7 @@ export class HumanoidAnimator {
       } else {
         P.upperArmL.x += -0.25 * rdy; P.upperArmL.z += 0.2 * rdy; P.forearmL.x += -0.6 * rdy;
       }
-      bob -= (0.07 + kb) * rdy;
+      bob -= 0.07 * rdy;
     }
     if (s.exhausted) {
       P.spine.x += 0.3 * idle;
@@ -834,6 +843,25 @@ export class HumanoidAnimator {
     this.recoil += this.recoilV * dt;
     P.spine.x -= this.recoil * 0.5;
     P.upperArmR.x -= this.recoil * 0.6;
+
+    if (s.pivotSteps) {
+      const standing = s.grounded && s.action === 'none' ? 1 - clamp01(speed / .8) : 0;
+      const turn = clamp(s.turnRate / 4.5, -1, 1);
+      this.pivotWeight = damp(this.pivotWeight, turn * standing, 17, dt);
+      const strength = Math.abs(this.pivotWeight);
+      if (strength < .025) this.pivotPhase = 0;
+      else this.pivotPhase += Math.abs(s.turnRate) * dt * 3.4;
+      // Look into the turn, shift weight, and alternate which boot steps.
+      const lift = Math.sin(this.pivotPhase) * Math.sign(this.pivotWeight);
+      P.head.y += this.pivotWeight * .29;
+      P.neck.y += this.pivotWeight * .13;
+      P.chest.y += this.pivotWeight * .15;
+      P.pelvis.z += lift * strength * .11;
+      P.thighR.x -= Math.max(0, lift) * strength * .31;
+      P.thighL.x -= Math.max(0, -lift) * strength * .31;
+      P.shinR.x += Math.max(0, lift) * strength * .42;
+      P.shinL.x += Math.max(0, -lift) * strength * .42;
+    }
 
     // inclinação nas curvas (estilo corrida de aventura)
     // inclinação na curva: limitada e suave (giros rápidos não dão "tranco")

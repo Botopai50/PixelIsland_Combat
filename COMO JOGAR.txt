@@ -1,0 +1,9 @@
+Pixel Island Combat
+Versão anterior à adição dos sete animais
+
+1. Extraia o ZIP inteiro.
+2. No Windows, execute JOGAR.cmd. No macOS ou Linux, abra um terminal nesta pasta e execute node jogar.mjs.
+3. Abra http://127.0.0.1:8080/ no navegador. Mantenha o terminal aberto enquanto joga.
+
+O inicializador precisa do Node.js. O jogo já está compilado em dist/ com os sprites, sem instalação de dependências.
+O código-fonte acompanha o ZIP. Consulte README.md para as instruções de desenvolvimento.

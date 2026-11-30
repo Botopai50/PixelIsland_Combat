@@ -55,6 +55,9 @@ export interface Threat {
 
 /** Dependências compartilhadas entre sistemas. Nenhum sistema conhece a arena. */
 export interface GameContext {
+  /** Whether this frame will redraw projected shadows. */
+  updateSunShadows?: boolean;
+  spriteViewport?: { value: THREE.Vector2 };
   tuning: Tuning;
   clock: GameClock;
   input: Input;

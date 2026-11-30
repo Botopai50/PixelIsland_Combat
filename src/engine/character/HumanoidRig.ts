@@ -86,9 +86,10 @@ export class HumanoidRig {
     const B = s.bulk;
     const gob = s.variant === 'goblin';
 
+    const heroLift = gob ? 0 : 0.170;
     this.root.add(this.body);
     this.body.position.y = this.bodyPivotY;
-    const pelvis = J('pelvis', this.body, 0, 0.95 - this.bodyPivotY, 0);
+    const pelvis = J('pelvis', this.body, 0, 0.95 + heroLift - this.bodyPivotY, 0);
     const spine = J('spine', pelvis, 0, 0.08, 0);
     const chest = J('chest', spine, 0, 0.18, 0);
     const neck = J('neck', chest, 0, 0.26, 0);
@@ -153,7 +154,7 @@ export class HumanoidRig {
     // pernas
     const leg = (side: 1 | -1) => {
       const R = side === -1;
-      const th = J(R ? 'thighR' : 'thighL', pelvis, 0.095 * side * B, -0.04, 0);
+      const th = J(R ? 'thighR' : 'thighL', pelvis, 0.095 * side * B, -0.04 - heroLift, 0);
       add(th, new THREE.CapsuleGeometry(0.07 * B, 0.28, 3, 6), pants, 0, -0.21, 0);
       const sh = J(R ? 'shinR' : 'shinL', th, 0, -0.43, 0);
       add(sh, new THREE.CapsuleGeometry(0.06 * B, 0.26, 3, 6), gob ? skin : boots, 0, -0.2, 0);
@@ -184,6 +185,10 @@ export class HumanoidRig {
 
     this.root.scale.setScalar(s.scale);
   }
+
+  /** Intensidade atual do flash de dano (0 ou 1) e cor, para sincronizar billboards. */
+  get flashAmount(): number { return this.flashT > 0 ? 1 : 0; }
+  get flashTint(): THREE.Color { return this.flashColor; }
 
   /** Pisca o corpo (feedback de dano). */
   flash(color: number, duration = 0.12) {

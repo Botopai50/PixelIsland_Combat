@@ -1,11 +1,14 @@
 import * as THREE from 'three';
+import { addToPixelActorLayer } from '../core/PixelActorLayer';
 import type { GameContext } from '../core/Context';
 import { HumanoidRig, HERO_STYLE, ARM_UPPER, ARM_FORE } from './HumanoidRig';
 import { HumanoidAnimator } from './HumanoidAnimator';
+import { HeroFullBodyBillboard } from './HeroFullBodyBillboard';
 import { solveTwoBoneIK } from './IK';
 import { FootIK } from './FootIK';
 import type { PlayerController } from './PlayerController';
 import { createWeaponModel, BOW_DRAW_LEN, type WeaponModel } from '../items/WeaponModels';
+import { EquipmentBillboards } from '../items/EquipmentBillboards';
 import { ATTACKS, TWO_HAND_GRIP, pivotFor, swingDirLocal } from '../combat/Attacks';
 import { SlashTrail } from '../vfx/Trail';
 import { Spring, clamp01, damp, easeOutBack, yawToDir } from '../core/math';
@@ -36,6 +39,8 @@ export function weaponBasis(dir: THREE.Vector3, edge: THREE.Vector3, out: THREE.
  */
 export class PlayerView {
   readonly rig = new HumanoidRig(HERO_STYLE);
+  readonly billboard: HeroFullBodyBillboard;
+  readonly gearBillboards: EquipmentBillboards;
   readonly animator: HumanoidAnimator;
   readonly trail = new SlashTrail(26);
   private footIK: FootIK;
@@ -65,20 +70,43 @@ export class PlayerView {
       ctx.events.emit('footstep', { pos: p.clone(), surface: player.motor.surface, intensity: intensity * (1 - 0.75 * player.sneakAmount), player: true });
     };
     ctx.scene.add(this.rig.root);
+    this.billboard = new HeroFullBodyBillboard(this.rig);
+    addToPixelActorLayer(this.billboard.root);
+    ctx.scene.add(this.billboard.root);
+    this.gearBillboards = new EquipmentBillboards();
+    this.gearBillboards.setVisible(false);
+    addToPixelActorLayer(this.gearBillboards.root);
+    ctx.scene.add(this.gearBillboards.root);
     ctx.scene.add(this.trail.mesh);
+    const shadowOnlyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    const toShadowOnly = (root: THREE.Object3D) => {
+      root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) {
+          m.visible = true;
+          m.castShadow = true;
+          m.receiveShadow = false;
+          m.material = shadowOnlyMat;
+        }
+      });
+    };
     for (const id of ['sword', 'axe', 'pickaxe', 'bow'] as ItemId[]) {
       const m = createWeaponModel(id);
+      toShadowOnly(m.root);
       m.root.visible = false;
       ctx.scene.add(m.root);
       this.models.set(id, m);
     }
     this.shield = createWeaponModel('shield');
+    toShadowOnly(this.shield.root);
     ctx.scene.add(this.shield.root);
     player.stickRoot = this.rig.root;
   }
 
   set visible(v: boolean) {
     this.rig.root.visible = v;
+    this.billboard.setVisible(v);
+    this.gearBillboards.setVisible(false);
     for (const m of this.models.values()) if (!v) m.root.visible = false;
     if (!v) this.shield.root.visible = false;
     this.hidden = !v;
@@ -90,7 +118,7 @@ export class PlayerView {
   private calmT = 0;
   sheathed = false;
 
-  update(dt: number) {
+  update(dt: number, camera: THREE.Camera) {
     const p = this.player;
     const T = this.ctx.tuning;
     const rig = this.rig;
@@ -379,6 +407,33 @@ export class PlayerView {
       this.trail.push(base, tip);
     }
     this.trail.update(dt, T.trailsEnabled && !this.hidden, a ? 0.6 + a.def.strength * 0.6 : 1);
+
+    // Atualiza billboard de corpo inteiro (mesmo sistema dos animais/monstros)
+    rig.root.updateMatrixWorld(true);
+    if (T.freezeBillboards) return;
+    this.billboard.setFlash(p.state === 'hurt' && T.hitFlashEnabled ? Math.max(0, 1 - p.stateT * 7) : 0);
+    this.billboard.update(camera, p, this.animator.phase);
+  }
+
+  /** Re-sincroniza os billboards com a pose atual do rig (ex.: modo rest do RigViewer). */
+  updateBillboards(camera: THREE.Camera) {
+    this.billboard.update(camera, this.player, this.animator.phase);
+    const main = this.player.mainHand;
+    const model = main ? this.models.get(main) : undefined;
+    const toolInHands = main === 'axe' || main === 'pickaxe';
+    this.gearBillboards.update(
+      camera,
+      main,
+      model?.root,
+      !!(model && model.root.visible),
+      this.chargeGlow,
+      this.sheathed,
+      this.shield.root,
+      this.shield.root.visible,
+      this.player.state === 'guardHit' ? 0.3 : 0,
+      main === 'bow' || this.sheathed || toolInHands,
+      this.rig.joints.chest,
+    );
   }
 
   // ---------------------------------------------------------------- mãos na parede / na borda

@@ -82,6 +82,9 @@ export interface Tuning {
   // Debug
   timeScale: number;
   showHitboxes: boolean;
+  integerSpritePixels: boolean;
+  freezeBillboards: boolean;
+  peacefulAnimals: boolean;
 }
 
 export function defaultTuning(): Tuning {
@@ -159,6 +162,9 @@ export function defaultTuning(): Tuning {
 
     timeScale: 1,
     showHitboxes: false,
+    integerSpritePixels: true,
+    freezeBillboards: false,
+    peacefulAnimals: false,
   };
 }
 

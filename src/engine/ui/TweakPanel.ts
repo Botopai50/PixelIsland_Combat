@@ -114,11 +114,15 @@ export class TweakPanel {
     cam.add(t, 'weaponSwayAmount', 0, 3, 0.05).name('Balanço da arma ×');
     cam.add(t, 'fovKick').name('FOV dinâmico');
 
+    f('Visual', false).add(t, 'integerSpritePixels').name('Pixels inteiros');
+
     const au = f('Áudio e debug');
     au.add(t, 'soundEnabled').name('Som');
     au.add(t, 'volume', 0, 1.5, 0.05).name('Volume');
     au.add(t, 'timeScale', { '1× normal': 1, '0.5×': 0.5, '0.25×': 0.25, '0.1× (quadro a quadro)': 0.1 }).name('Câmera lenta');
     au.add(t, 'showHitboxes').name('Mostrar hitboxes');
+    au.add(t, 'freezeBillboards').name('Travar planos (ver de lado)');
+    au.add(t, 'peacefulAnimals').name('Animais pacíficos');
 
     gui.onChange(() => saveTuning(this.t));
     gui.close();
