@@ -5,9 +5,11 @@ import { SPRITE_FLASH_FRAGMENT, SPRITE_VERTEX } from '../core/SpriteBillboardSha
 import { pick27View } from '../enemies/Animals';
 import { AnimalViewAngles } from '../enemies/AnimalViewAngles';
 import {
-  getHeroSdfPosePack, HERO_SDF_ATTACK, HERO_SDF_CENTER, HERO_SDF_DEAD, HERO_SDF_DODGE,
-  HERO_SDF_GUARD, HERO_SDF_HURT, HERO_SDF_IDLE, HERO_SDF_JUMP, HERO_SDF_RUN,
-  HERO_SDF_SIZE, HERO_SDF_SNEAK, HERO_SDF_WALK, type HeroSdfPose,
+  getHeroSdfPosePack, HERO_SDF_ATTACK, HERO_SDF_BACKFLIP, HERO_SDF_BOW, HERO_SDF_CENTER,
+  HERO_SDF_CHARGE, HERO_SDF_CHOP, HERO_SDF_CLIMB, HERO_SDF_DEAD, HERO_SDF_DODGE,
+  HERO_SDF_GUARD, HERO_SDF_HURT, HERO_SDF_IDLE, HERO_SDF_JUMP, HERO_SDF_MANTLE,
+  HERO_SDF_OVERHEAD, HERO_SDF_RUN, HERO_SDF_SIZE, HERO_SDF_SNEAK, HERO_SDF_SPIN,
+  HERO_SDF_SPRINT, HERO_SDF_STAGGER, HERO_SDF_WALK, type HeroSdfPose,
 } from '../enemies/HeroSdfSprites';
 import { sampleAnimalCycle } from '../enemies/AnimalAnimation';
 
@@ -105,20 +107,36 @@ export class HeroFullBodyBillboard {
       return HERO_SDF_HURT[Math.min(1, Math.floor(u * 2))];
     }
     if (p.state === 'stagger' || a.action === 'stagger') {
-      return HERO_SDF_HURT[Math.floor(p.time * 4) % 2];
+      return HERO_SDF_STAGGER[Math.floor(p.time * 4) % 2];
+    }
+    if (p.state === 'mantle' || a.action === 'mantle') {
+      return HERO_SDF_MANTLE[u < 0.5 ? 0 : 1];
+    }
+    if (p.state === 'climb' || a.action === 'climb') {
+      const cp = ((a.climbPhase ?? p.time * 4) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+      return HERO_SDF_CLIMB[Math.floor((cp / (Math.PI * 2)) * 4) % 4];
     }
     if (p.state === 'dodge' || a.action === 'dodge') {
-      return HERO_SDF_DODGE[Math.min(3, Math.floor(u * 4))];
+      const isBack = a.dodgeType === 'back' || a.dodgeType === 'flip';
+      return (isBack ? HERO_SDF_BACKFLIP : HERO_SDF_DODGE)[Math.min(3, Math.floor(u * 4))];
+    }
+    if (p.state === 'bow' || p.state === 'bowRecover' || a.action === 'bow') {
+      return HERO_SDF_BOW[Math.min(2, Math.floor(Math.max(0, Math.min(0.999, p.bowDraw)) * 3))];
+    }
+    if (p.state === 'charge' || a.action === 'charge') {
+      return HERO_SDF_CHARGE[u < 0.5 ? 0 : 1];
     }
     if (p.state === 'attack' || a.action === 'attack') {
       const su = Math.max(0, Math.min(0.999, p.swingU));
       const idx = p.swingPhase === 'windup' ? 0
         : p.swingPhase === 'active' ? (su < 0.5 ? 1 : 2)
         : 3;
+      if (a.attackSpin) return HERO_SDF_SPIN[idx];
+      if (a.attackWork === 'chop' || a.attackWork === 'mine' || p.mainHand === 'axe' || p.mainHand === 'pickaxe') {
+        return HERO_SDF_CHOP[idx];
+      }
+      if (a.attackOverhead) return HERO_SDF_OVERHEAD[idx];
       return HERO_SDF_ATTACK[idx];
-    }
-    if (p.state === 'charge' || a.action === 'charge') {
-      return HERO_SDF_ATTACK[0];
     }
     if (p.state === 'guardHit' || a.action === 'guardHit' || a.guard > 0.3) {
       return HERO_SDF_GUARD[p.state === 'guardHit' ? 1 : 0];
@@ -143,7 +161,11 @@ export class HeroFullBodyBillboard {
     else if (this.locoMode === 'run' && !a.sprinting && speed < 3.4) this.locoMode = 'walk';
 
     if (this.locoMode === 'run') {
-      this.animT += dt * (a.sprinting ? 12.0 : 9.5);
+      if (a.sprinting || speed > 6.2) {
+        this.animT += dt * 12.0;
+        return sampleAnimalCycle(HERO_SDF_SPRINT, this.animT);
+      }
+      this.animT += dt * 9.5;
       return sampleAnimalCycle(HERO_SDF_RUN, this.animT);
     }
     if (this.locoMode === 'walk') {
