@@ -70,8 +70,8 @@ export class PlayerView {
       ctx.events.emit('footstep', { pos: p.clone(), surface: player.motor.surface, intensity: intensity * (1 - 0.75 * player.sneakAmount), player: true });
     };
     ctx.scene.add(this.rig.root);
+    // Renderiza o billboard de corpo inteiro diretamente na cena principal (sem reamostragem fracionária 1.81x do PixelActorRenderer)
     this.billboard = new HeroFullBodyBillboard(this.rig);
-    addToPixelActorLayer(this.billboard.root);
     ctx.scene.add(this.billboard.root);
     this.gearBillboards = new EquipmentBillboards();
     this.gearBillboards.setVisible(false);

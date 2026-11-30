@@ -108,6 +108,7 @@ export class HeroFullBodyBillboard {
   private landTimer = 0;
   private wasGrounded = true;
   private lastPitchGroup = 0;
+  private lastYawIdx = 0;
   private locoMode: 'idle' | 'walk' | 'run' | 'sprint' = 'idle';
 
   constructor(private readonly rig: HumanoidRig) {
@@ -184,18 +185,22 @@ export class HeroFullBodyBillboard {
       return (isBack ? 63 : 59) + Math.min(3, Math.floor(u * 4));
     }
     if (p.state === 'bow' || p.state === 'bowRecover' || a.action === 'bow') {
-      return 56 + Math.min(2, Math.floor(Math.max(0, Math.min(0.999, p.bowDraw)) * 3));
+      // Usa linhas 53..55 (8 direções consistentes) em vez de 56..58 (que olham só de frente na folha)
+      return 53 + Math.min(2, Math.floor(Math.max(0, Math.min(0.999, p.bowDraw)) * 3));
     }
     if (p.state === 'charge' || a.action === 'charge') {
       return 53 + Math.min(2, Math.floor(u * 3));
     }
     if (p.state === 'attack' || a.action === 'attack') {
-      const base = a.attackSpin ? 49 : a.attackOverhead ? 45 : 41;
       const su = Math.max(0, Math.min(0.999, p.swingU));
       const frame = p.swingPhase === 'windup' ? 0
         : p.swingPhase === 'active' ? (su < 0.5 ? 1 : 2)
         : 3;
-      return base + frame;
+      if (a.attackSpin) return 49 + frame;
+      if (a.attackOverhead) return 45 + frame;
+      // Pula linha 41 (que estava virada de costas na folha) para manter corte frontal/lateral limpo
+      const slashFrames = [42, 43, 44, 42];
+      return slashFrames[frame];
     }
     if (p.state === 'guardHit' || a.action === 'guardHit') {
       return 40;
@@ -240,23 +245,27 @@ export class HeroFullBodyBillboard {
     }
 
     if (this.locoMode === 'sprint') {
-      this.animT += dt * 11.5;
-      return 20 + (Math.floor(this.animT) % 6);
+      this.animT += dt * 11.0;
+      const frames = [20, 21, 22, 23, 24, 25];
+      return frames[Math.floor(this.animT) % frames.length];
     }
     if (this.locoMode === 'run') {
-      this.animT += dt * 9.5;
-      return 14 + (Math.floor(this.animT) % 6);
+      this.animT += dt * 9.0;
+      const frames = [14, 15, 16, 18, 19, 17];
+      return frames[Math.floor(this.animT) % frames.length];
     }
     if (this.locoMode === 'walk') {
       this.animT += dt * 7.5;
-      return 8 + (Math.floor(this.animT) % 6);
+      const frames = [8, 9, 10, 12, 13, 11];
+      return frames[Math.floor(this.animT) % frames.length];
     }
 
-    // Parado: usa idle ereto (0..3); só usa postura de guarda agressiva (4..7) em lock-on
+    // Parado: respiração suave (0->1->2->1); em lock-on usa postura de guarda limpa (38..39)
     if (p.lockTarget) {
-      return 4 + (Math.floor(p.time * 3.2) % 4);
+      return 38 + (Math.floor(p.time * 3.0) % 2);
     }
-    return Math.floor(p.time * 2.6) % 4;
+    const idleFrames = [0, 1, 2, 1];
+    return idleFrames[Math.floor(p.time * 2.4) % idleFrames.length];
   }
 
   update(camera: THREE.Camera, player?: PlayerController, dt = 1 / 60) {
@@ -299,7 +308,13 @@ export class HeroFullBodyBillboard {
 
     const rawYaw = THREE.MathUtils.radToDeg(Math.atan2(leftDot, fwdDot));
     const yawDeg = ((rawYaw % 360) + 360) % 360;
-    const yawIdx = Math.round(yawDeg / 45) % 8;
+    // Histerese de ±6° nos 8 setores horizontais para evitar piscada ao andar na diagonal
+    const prevCenter = this.lastYawIdx * 45;
+    let diff = ((yawDeg - prevCenter + 540) % 360) - 180;
+    if (Math.abs(diff) > 22.5 + 6) {
+      this.lastYawIdx = Math.round(yawDeg / 45) % 8;
+    }
+    const yawIdx = this.lastYawIdx;
 
     const col = group * 8 + yawIdx;
     const row = player ? this.pickRow(player, dt) : 0;
