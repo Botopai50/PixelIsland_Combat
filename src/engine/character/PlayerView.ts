@@ -70,11 +70,10 @@ export class PlayerView {
       ctx.events.emit('footstep', { pos: p.clone(), surface: player.motor.surface, intensity: intensity * (1 - 0.75 * player.sneakAmount), player: true });
     };
     ctx.scene.add(this.rig.root);
-    // Renderiza o billboard de corpo inteiro diretamente na cena principal (sem reamostragem fracionária 1.81x do PixelActorRenderer)
     this.billboard = new HeroFullBodyBillboard(this.rig);
+    addToPixelActorLayer(this.billboard.root);
     ctx.scene.add(this.billboard.root);
     this.gearBillboards = new EquipmentBillboards();
-    this.gearBillboards.setVisible(false);
     addToPixelActorLayer(this.gearBillboards.root);
     ctx.scene.add(this.gearBillboards.root);
     ctx.scene.add(this.trail.mesh);
@@ -106,7 +105,7 @@ export class PlayerView {
   set visible(v: boolean) {
     this.rig.root.visible = v;
     this.billboard.setVisible(v);
-    this.gearBillboards.setVisible(false);
+    this.gearBillboards.setVisible(v);
     for (const m of this.models.values()) if (!v) m.root.visible = false;
     if (!v) this.shield.root.visible = false;
     this.hidden = !v;
@@ -408,11 +407,27 @@ export class PlayerView {
     }
     this.trail.update(dt, T.trailsEnabled && !this.hidden, a ? 0.6 + a.def.strength * 0.6 : 1);
 
-    // Atualiza billboard de corpo inteiro (mesmo sistema dos animais/monstros)
+    // Atualiza billboard 3D SDF do herói (mesmo sistema do Bento) e equipamento na mão/costas
     rig.root.updateMatrixWorld(true);
     if (T.freezeBillboards) return;
     this.billboard.setFlash(p.state === 'hurt' && T.hitFlashEnabled ? Math.max(0, 1 - p.stateT * 7) : 0);
     this.billboard.update(camera, p, dt);
+    const toolInHands = main === 'axe' || main === 'pickaxe';
+    const weaponOnBack = sheathed && !def && p.state !== 'bow' && p.state !== 'bowRecover';
+    const shieldOnBack = main === 'bow' || sheathed || toolInHands;
+    this.gearBillboards.update(
+      camera,
+      main,
+      model?.root,
+      !!(model && model.root.visible),
+      this.chargeGlow,
+      weaponOnBack,
+      sh.root,
+      sh.root.visible,
+      p.state === 'guardHit' ? 0.3 : 0,
+      shieldOnBack,
+      rig.joints.chest,
+    );
   }
 
   /** Re-sincroniza os billboards com a pose atual do rig (ex.: modo rest do RigViewer). */

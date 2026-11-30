@@ -1,10 +1,9 @@
 import './style.css';
 import { loadHeroSpriteSheet } from './engine/character/HeroBillboardSprites';
-import { loadHeroFullBodySheet } from './engine/character/HeroFullBodyBillboard';
 import { Game } from './game/Game';
 
 const app = document.getElementById('app')!;
-void Promise.all([loadHeroSpriteSheet(), loadHeroFullBodySheet()]).then(async () => {
+void loadHeroSpriteSheet().then(async () => {
   if (new URLSearchParams(location.search).has('exportHeroSheet')) {
     app.style.cssText = 'color:#eef;font:14px monospace;padding:20px;background:#111;min-height:100vh;';
     app.textContent = 'Gerando folha completa do herói (todas as animações × todos os ângulos)...';

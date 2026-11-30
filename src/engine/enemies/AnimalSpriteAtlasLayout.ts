@@ -4,7 +4,7 @@ export const ANIMAL_ATLAS_BOTTOM = ANIMAL_ATLAS_TIERS + 1;
 export const ANIMAL_ATLAS_HEADER_BYTES = 4;
 export const FISH_ATLAS_SPECIES = ['tropical', 'clown', 'koi', 'puffer', 'angelfish'] as const;
 export const ASYMMETRIC_ATLAS_FACTORIES = new Set([
-  'getAntlerWardenPosePack', 'getThornUrsaPosePack', 'getTravelerPosePack',
+  'getAntlerWardenPosePack', 'getThornUrsaPosePack', 'getTravelerPosePack', 'getHeroSdfPosePack',
 ]);
 
 export function animalAtlasDirectionCount(tier: number, asymmetric?: boolean) {
