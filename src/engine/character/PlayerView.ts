@@ -412,12 +412,12 @@ export class PlayerView {
     rig.root.updateMatrixWorld(true);
     if (T.freezeBillboards) return;
     this.billboard.setFlash(p.state === 'hurt' && T.hitFlashEnabled ? Math.max(0, 1 - p.stateT * 7) : 0);
-    this.billboard.update(camera, p, this.animator.phase);
+    this.billboard.update(camera, p, dt);
   }
 
   /** Re-sincroniza os billboards com a pose atual do rig (ex.: modo rest do RigViewer). */
   updateBillboards(camera: THREE.Camera) {
-    this.billboard.update(camera, this.player, this.animator.phase);
+    this.billboard.update(camera, this.player, 0);
     const main = this.player.mainHand;
     const model = main ? this.models.get(main) : undefined;
     const toolInHands = main === 'axe' || main === 'pickaxe';

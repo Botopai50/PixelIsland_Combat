@@ -104,6 +104,11 @@ export class HeroFullBodyBillboard {
   private readonly yAxis = new THREE.Vector3();
   private readonly zAxis = new THREE.Vector3();
   private readonly basisMat = new THREE.Matrix4();
+  private animT = 0;
+  private landTimer = 0;
+  private wasGrounded = true;
+  private lastPitchGroup = 0;
+  private locoMode: 'idle' | 'walk' | 'run' | 'sprint' = 'idle';
 
   constructor(private readonly rig: HumanoidRig) {
     this.root.name = 'HeroFullBodyBillboard';
@@ -151,9 +156,15 @@ export class HeroFullBodyBillboard {
     this.uFlashColor.value.setHex(color);
   }
 
-  private pickRow(p: PlayerController, animPhase: number): number {
+  private pickRow(p: PlayerController, dt: number): number {
     const a = p.anim;
     const u = Math.max(0, Math.min(0.999, a.actionU));
+
+    if (dt > 0) {
+      if (!this.wasGrounded && p.motor.grounded) this.landTimer = 0.14;
+      this.wasGrounded = p.motor.grounded;
+      if (this.landTimer > 0) this.landTimer = Math.max(0, this.landTimer - dt);
+    }
 
     if (p.state === 'dead' || a.action === 'dead') {
       return 76 + (p.stateT > 0.35 ? 1 : 0);
@@ -180,7 +191,11 @@ export class HeroFullBodyBillboard {
     }
     if (p.state === 'attack' || a.action === 'attack') {
       const base = a.attackSpin ? 49 : a.attackOverhead ? 45 : 41;
-      return base + Math.min(3, Math.floor(u * 4));
+      const su = Math.max(0, Math.min(0.999, p.swingU));
+      const frame = p.swingPhase === 'windup' ? 0
+        : p.swingPhase === 'active' ? (su < 0.5 ? 1 : 2)
+        : 3;
+      return base + frame;
     }
     if (p.state === 'guardHit' || a.action === 'guardHit') {
       return 40;
@@ -196,24 +211,55 @@ export class HeroFullBodyBillboard {
     }
 
     const speed = p.motor.horizontalSpeed;
-    const cycle6 = Math.floor((((animPhase / (Math.PI * 2)) % 1) + 1) % 1 * 6) % 6;
+
+    if (this.landTimer > 0 && speed < 1.2) {
+      return 37;
+    }
 
     if (a.sneak || a.crouch > 0.4) {
-      if (speed > 0.3) return 26 + cycle6;
+      if (speed > 0.3) {
+        this.animT += dt * 7.5;
+        return 26 + (Math.floor(this.animT) % 6);
+      }
       return 32 + (Math.floor(p.time * 2.2) % 2);
     }
-    if (speed > 0.35) {
-      if (a.sprinting) return 20 + cycle6;
-      if (speed > 3.6) return 14 + cycle6;
-      return 8 + cycle6;
+
+    // Histerese de velocidade para não ficar piscando entre parado / andar / correr / sprint
+    if (speed < 0.25) {
+      this.locoMode = 'idle';
+    } else if (a.sprinting || speed > 6.2) {
+      this.locoMode = 'sprint';
+    } else if (this.locoMode === 'idle' && speed > 0.4) {
+      this.locoMode = speed > 4.0 ? 'run' : 'walk';
+    } else if (this.locoMode === 'walk' && speed > 4.1) {
+      this.locoMode = 'run';
+    } else if (this.locoMode === 'run' && speed < 3.3) {
+      this.locoMode = 'walk';
+    } else if (this.locoMode === 'sprint' && !a.sprinting && speed < 5.6) {
+      this.locoMode = 'run';
     }
-    if ((a.ready ?? 0) > 0.3) {
-      return 4 + (Math.floor(p.time * 3.5) % 4);
+
+    if (this.locoMode === 'sprint') {
+      this.animT += dt * 11.5;
+      return 20 + (Math.floor(this.animT) % 6);
     }
-    return Math.floor(p.time * 3.0) % 4;
+    if (this.locoMode === 'run') {
+      this.animT += dt * 9.5;
+      return 14 + (Math.floor(this.animT) % 6);
+    }
+    if (this.locoMode === 'walk') {
+      this.animT += dt * 7.5;
+      return 8 + (Math.floor(this.animT) % 6);
+    }
+
+    // Parado: usa idle ereto (0..3); só usa postura de guarda agressiva (4..7) em lock-on
+    if (p.lockTarget) {
+      return 4 + (Math.floor(p.time * 3.2) % 4);
+    }
+    return Math.floor(p.time * 2.6) % 4;
   }
 
-  update(camera: THREE.Camera, player?: PlayerController, animPhase = 0) {
+  update(camera: THREE.Camera, player?: PlayerController, dt = 1 / 60) {
     if (sharedSheetTexture && this.material.uniforms.uMap.value !== sharedSheetTexture) {
       this.material.uniforms.uMap.value = sharedSheetTexture;
     }
@@ -244,14 +290,19 @@ export class HeroFullBodyBillboard {
     const leftDot = this.toCam.dot(this.left);
 
     const pitchDeg = THREE.MathUtils.radToDeg(Math.asin(upDot));
-    const group = pitchDeg < 12 ? 0 : pitchDeg < 32 ? 1 : pitchDeg < 55 ? 2 : 3;
+    // Histerese de ±3° nas faixas verticais (câmera padrão ~12–16° fica firme no grupo 0 mais nítido)
+    const cuts = [18, 38, 60];
+    let group = this.lastPitchGroup;
+    while (group > 0 && pitchDeg < cuts[group - 1] - 3) group--;
+    while (group < 3 && pitchDeg > cuts[group] + 3) group++;
+    this.lastPitchGroup = group;
 
     const rawYaw = THREE.MathUtils.radToDeg(Math.atan2(leftDot, fwdDot));
     const yawDeg = ((rawYaw % 360) + 360) % 360;
     const yawIdx = Math.round(yawDeg / 45) % 8;
 
     const col = group * 8 + yawIdx;
-    const row = player ? this.pickRow(player, animPhase) : 0;
+    const row = player ? this.pickRow(player, dt) : 0;
 
     // flipY = true -> row 0 está no topo da textura (v = 1 - 1/ROWS)
     this.uUvOffset.value.set(col / COLS, 1 - (row + 1) / ROWS);
